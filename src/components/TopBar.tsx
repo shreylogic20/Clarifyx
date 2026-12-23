@@ -3,7 +3,6 @@ import { useApp } from '@/context/AppContext';
 import { useAuth } from '@/context/AuthContext';
 import type { Page } from '@/types';
 import {
-  Sparkles,
   BookOpen,
   FileText,
   CalendarRange,
@@ -53,9 +52,11 @@ export function TopBar() {
             className="group flex items-center gap-2.5 transition-transform hover:scale-[1.02]"
             title="Clarifyx Home"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-cyan-400 shadow-[0_0_15px_rgba(99,102,241,0.35)]">
-              <Sparkles size={16} className="text-white" />
-            </div>
+            <img
+              src="/clarifyx-logo.png"
+              alt="Clarifyx"
+              className="h-8 w-8 rounded-xl object-cover shadow-[0_0_15px_rgba(99,102,241,0.35)]"
+            />
             <span className="font-display text-lg font-bold tracking-tight text-white">
               Clarifyx
             </span>

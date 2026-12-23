@@ -65,9 +65,11 @@ export function Sidebar({ mobileOpen, onCloseMobile, collapsed, onToggleCollapse
             onClick={() => go('dashboard')}
             className={`flex items-center gap-2.5 overflow-hidden ${collapsed ? 'justify-center w-full' : ''}`}
           >
-            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-accent-400 to-violet2-500 shadow-glow">
-              <Sparkles className="text-white" size={18} />
-            </div>
+            <img
+              src="/clarifyx-logo.png"
+              alt="Clarifyx"
+              className="relative h-9 w-9 shrink-0 rounded-xl object-cover shadow-glow"
+            />
             {!collapsed && (
               <span className="font-display text-lg font-bold tracking-tight text-ink-100 whitespace-nowrap">
                 Clarifyx

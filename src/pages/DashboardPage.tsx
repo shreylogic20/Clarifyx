@@ -320,7 +320,11 @@ export function DashboardPage() {
               {/* Brand Col */}
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="text-accent-400" size={20} />
+                  <img
+                    src="/clarifyx-logo.png"
+                    alt="Clarifyx"
+                    className="h-7 w-7 rounded-lg object-cover"
+                  />
                   <span className="font-display text-xl font-bold tracking-tight text-gray-900 dark:text-ink-100">
                     Clarifyx
                   </span>

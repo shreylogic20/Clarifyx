@@ -100,9 +100,11 @@ export function LandingPage() {
       <header className="fixed top-0 left-0 right-0 z-50 border-b border-white/10 bg-[#080808]/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-cyan-400 shadow-[0_0_15px_rgba(99,102,241,0.35)]">
-              <Sparkles size={16} className="text-white" />
-            </div>
+            <img
+              src="/clarifyx-logo.png"
+              alt="Clarifyx"
+              className="h-8 w-8 rounded-xl object-cover shadow-[0_0_15px_rgba(99,102,241,0.35)]"
+            />
             <span className="font-display text-xl font-bold tracking-tight text-white">
               Clarifyx
             </span>
@@ -280,9 +282,11 @@ export function LandingPage() {
         >
           <div className="flex justify-between items-center mb-6">
             <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400">
-                <Sparkles size={14} className="text-white" />
-              </div>
+              <img
+                src="/clarifyx-logo.png"
+                alt="Clarifyx"
+                className="h-7 w-7 rounded-lg object-cover"
+              />
               <span className="font-display text-base font-bold text-white">Clarifyx</span>
             </div>
             <button
