@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@google/genai": "^2.13.0",
-    "@rollup/rollup-darwin-arm64": "^4.63.4",
     "@supabase/supabase-js": "^2.57.4",
     "framer-motion": "^13.0.0",
     "lucide-react": "^0.344.0",
