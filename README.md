@@ -12,7 +12,6 @@ An AI-powered study and productivity web application built to help students summ
 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS
 - **Backend / Database:** Supabase
-- **AI Integration:** Google Gemini API
 
 ## Getting Started
 
