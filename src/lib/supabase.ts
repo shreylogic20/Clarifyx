@@ -1,21 +1,28 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+const supabasePublishableKey = (
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  ''
+).trim();
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
     supabaseUrl &&
-    supabaseAnonKey &&
+    supabasePublishableKey &&
+    supabaseUrl.startsWith('https://') &&
     supabaseUrl !== 'https://your-project.supabase.co' &&
-    supabaseAnonKey !== 'your-anon-key'
+    supabaseUrl !== 'https://placeholder.supabase.co' &&
+    supabasePublishableKey !== 'your-publishable-key' &&
+    supabasePublishableKey !== 'placeholder-publishable-key'
   );
 }
 
 // Create a real client or a safe fallback client
 export const supabase = createClient(
   supabaseUrl || 'https://placeholder.supabase.co',
-  supabaseAnonKey || 'placeholder-anon-key',
+  supabasePublishableKey || 'placeholder-publishable-key',
   {
     auth: {
       persistSession: true,

@@ -15,7 +15,7 @@ export async function getProfile(userId: string): Promise<Profile | null> {
       .maybeSingle();
 
     if (error) {
-      console.warn('Error fetching profile from Supabase:', error.message);
+      console.warn('Error fetching profile from Supabase:', error.message, error.code);
       return null;
     }
 
@@ -27,23 +27,32 @@ export async function getProfile(userId: string): Promise<Profile | null> {
 }
 
 /**
- * Create or update a profile
+ * Create or update a profile and return any Supabase error message
  */
 export async function upsertProfile(profile: {
   id: string;
   email: string;
   full_name?: string | null;
   plan_type?: Plan;
-  trial_actions_left?: number;
-}): Promise<Profile | null> {
-  if (!isSupabaseConfigured()) return null;
+  trial_action_left?: number;
+}): Promise<{ data: Profile | null; error: string | null }> {
+  if (!isSupabaseConfigured()) {
+    return {
+      data: null,
+      error: 'Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.',
+    };
+  }
 
   try {
     const { data, error } = await supabase
       .from('profiles')
       .upsert(
         {
-          ...profile,
+          id: profile.id,
+          email: profile.email,
+          full_name: profile.full_name ?? null,
+          plan_type: profile.plan_type ?? 'free',
+          trial_action_left: profile.trial_action_left ?? 3,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'id' }
@@ -52,14 +61,15 @@ export async function upsertProfile(profile: {
       .single();
 
     if (error) {
-      console.warn('Error upserting profile:', error.message);
-      return null;
+      console.warn('Error upserting profile:', error.message, error.code, error.hint);
+      return { data: null, error: error.message };
     }
 
-    return data as Profile;
+    return { data: data as Profile, error: null };
   } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unexpected error saving profile.';
     console.error('upsertProfile exception:', err);
-    return null;
+    return { data: null, error: message };
   }
 }
 
@@ -105,16 +115,16 @@ export async function decrementTrial(userId: string): Promise<number | null> {
     const current = await getProfile(userId);
     if (!current) return null;
 
-    const remaining = Math.max(0, (current.trial_actions_left ?? 3) - 1);
+    const remaining = Math.max(0, (current.trial_action_left ?? 3) - 1);
 
     const { data, error } = await supabase
       .from('profiles')
       .update({
-        trial_actions_left: remaining,
+        trial_action_left: remaining,
         updated_at: new Date().toISOString(),
       })
       .eq('id', userId)
-      .select('trial_actions_left')
+      .select('trial_action_left')
       .single();
 
     if (error) {
@@ -122,7 +132,7 @@ export async function decrementTrial(userId: string): Promise<number | null> {
       return null;
     }
 
-    return data?.trial_actions_left ?? remaining;
+    return data?.trial_action_left ?? remaining;
   } catch (err) {
     console.error('decrementTrial exception:', err);
     return null;

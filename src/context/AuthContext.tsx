@@ -12,6 +12,11 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { getProfile, upsertProfile, updateProfile } from '@/lib/db';
 import type { Profile, Plan } from '@/types';
 
+interface AuthActionResult {
+  error: Error | null;
+  needsEmailConfirmation?: boolean;
+}
+
 interface AuthContextType {
   user: User | null;
   session: Session | null;
@@ -26,14 +31,24 @@ interface AuthContextType {
   authModalMode: 'signin' | 'signup';
   openAuthModal: (mode?: 'signin' | 'signup') => void;
   closeAuthModal: () => void;
-  signUpWithEmail: (email: string, password: string, fullName?: string) => Promise<{ error: Error | null }>;
-  signInWithEmail: (email: string, password: string) => Promise<{ error: Error | null }>;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    fullName?: string
+  ) => Promise<AuthActionResult>;
+  signInWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
+  signInWithEmailOtp: (email: string) => Promise<{ error: Error | null }>;
+  verifyEmailOtp: (email: string, token: string) => Promise<AuthActionResult>;
+  resendConfirmationEmail: (email: string) => Promise<{ error: Error | null }>;
   signInWithOAuth: (provider: 'google' | 'github') => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   updateUserPlan: (plan: Plan) => Promise<void>;
   consumeTrialAction: () => Promise<void>;
 }
+
+const NOT_CONFIGURED_ERROR =
+  'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to your .env file and restart the dev server.';
 
 const AuthCtx = createContext<AuthContextType | null>(null);
 
@@ -51,20 +66,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       let prof = await getProfile(authUser.id);
       if (!prof) {
         // Create initial profile if not found
-        prof = await upsertProfile({
+        const { data: created, error: createError } = await upsertProfile({
           id: authUser.id,
           email: authUser.email || '',
           full_name: authUser.user_metadata?.full_name || authUser.email?.split('@')[0] || 'User',
           plan_type: 'free',
-          trial_actions_left: 3,
+          trial_action_left: 3,
         });
+        if (createError) {
+          console.warn('Could not create profile row in Supabase:', createError);
+        }
+        prof = created;
       }
       setProfile(prof);
     } catch (e) {
       console.warn('Failed to load user profile:', e);
     } finally {
       setLoading(false);
-      setShowAuthModal(false);
     }
   }, []);
 
@@ -147,116 +165,209 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUpWithEmail = useCallback(
-    async (email: string, password: string, fullName?: string): Promise<{ error: Error | null }> => {
+    async (
+      email: string,
+      password: string,
+      fullName?: string
+    ): Promise<AuthActionResult> => {
+      const normalizedEmail = email.trim().toLowerCase();
+      const displayName = fullName?.trim() || normalizedEmail.split('@')[0];
+
       if (!isSupabaseConfigured()) {
-        // Fallback for local preview without active Supabase keys
-        const mockUser = {
-          id: `usr_${Date.now()}`,
-          email,
-          user_metadata: { full_name: fullName },
-        } as unknown as User;
-        setUser(mockUser);
-        setProfile({
-          id: mockUser.id,
-          email,
-          full_name: fullName || email.split('@')[0],
-          plan_type: 'free',
-          trial_actions_left: 3,
-          created_at: new Date().toISOString(),
-        });
-        setShowAuthModal(false);
-        setLoading(false);
-        return { error: null };
+        return { error: new Error(NOT_CONFIGURED_ERROR) };
       }
 
       try {
         setLoading(true);
         const { data, error } = await supabase.auth.signUp({
-          email,
+          email: normalizedEmail,
           password,
           options: {
+            emailRedirectTo: window.location.origin,
             data: {
-              full_name: fullName,
+              full_name: displayName,
             },
           },
         });
 
         if (error) {
-          setLoading(false);
           return { error };
         }
 
-        if (data.user) {
+        // Supabase returns empty identities array when email already exists with confirmation enabled
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          return { error: new Error('An account with this email already exists. Please sign in instead.') };
+        }
+
+        // Email confirmation is enabled: do NOT log the user in yet
+        if (data.user && !data.session) {
+          return { error: null, needsEmailConfirmation: true };
+        }
+
+        if (data.user && data.session) {
           setSession(data.session);
           setUser(data.user);
-          await upsertProfile({
+          const { data: createdProfile, error: profileError } = await upsertProfile({
             id: data.user.id,
-            email,
-            full_name: fullName || email.split('@')[0],
+            email: data.user.email || normalizedEmail,
+            full_name: displayName,
             plan_type: 'free',
-            trial_actions_left: 3,
+            trial_action_left: 3,
           });
-          await loadProfile(data.user);
+          if (profileError) {
+            return {
+              error: new Error(`Account created, but failed to save profile in Supabase: ${profileError}`),
+            };
+          }
+          if (createdProfile) {
+            setProfile(createdProfile);
+          } else {
+            await loadProfile(data.user);
+          }
         }
 
         return { error: null };
       } catch (err) {
-        setLoading(false);
         return { error: err instanceof Error ? err : new Error('Sign up failed') };
+      } finally {
+        setLoading(false);
       }
     },
     [loadProfile]
   );
 
   const signInWithEmail = useCallback(
-    async (email: string, password: string): Promise<{ error: Error | null }> => {
+    async (email: string, password: string): Promise<AuthActionResult> => {
+      const normalizedEmail = email.trim().toLowerCase();
+
       if (!isSupabaseConfigured()) {
-        // Fallback for local preview without active Supabase keys
-        const mockUser = {
-          id: `usr_${Date.now()}`,
-          email,
-          user_metadata: { full_name: email.split('@')[0] },
-        } as unknown as User;
-        setUser(mockUser);
-        setProfile({
-          id: mockUser.id,
-          email,
-          full_name: email.split('@')[0],
-          plan_type: 'free',
-          trial_actions_left: 3,
-          created_at: new Date().toISOString(),
-        });
-        setShowAuthModal(false);
-        setLoading(false);
-        return { error: null };
+        return { error: new Error(NOT_CONFIGURED_ERROR) };
       }
 
       try {
         setLoading(true);
         const { data, error } = await supabase.auth.signInWithPassword({
-          email,
+          email: normalizedEmail,
           password,
         });
 
         if (error) {
-          setLoading(false);
-          return { error };
+          const isUnconfirmed = error.message.toLowerCase().includes('email not confirmed');
+          return {
+            error: isUnconfirmed
+              ? new Error('Please verify your email address before signing in. Check your inbox or resend the confirmation email below.')
+              : error,
+            needsEmailConfirmation: isUnconfirmed,
+          };
         }
 
-        if (data.user) {
-          setSession(data.session);
-          setUser(data.user);
-          await loadProfile(data.user);
+        if (!data.session || !data.user) {
+          return { error: new Error('Unable to establish an authenticated session. Please try again.') };
         }
+
+        setSession(data.session);
+        setUser(data.user);
+        await loadProfile(data.user);
 
         return { error: null };
       } catch (err) {
-        setLoading(false);
         return { error: err instanceof Error ? err : new Error('Sign in failed') };
+      } finally {
+        setLoading(false);
       }
     },
     [loadProfile]
   );
+
+  const signInWithEmailOtp = useCallback(async (email: string): Promise<{ error: Error | null }> => {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!isSupabaseConfigured()) {
+      return { error: new Error(NOT_CONFIGURED_ERROR) };
+    }
+
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: normalizedEmail,
+        options: {
+          emailRedirectTo: window.location.origin,
+          shouldCreateUser: false,
+        },
+      });
+
+      if (error) {
+        const msg = error.message.toLowerCase();
+        if (msg.includes('signups not allowed') || msg.includes('user not found')) {
+          return { error: new Error('No account found with this email. Please create an account first.') };
+        }
+        return { error };
+      }
+
+      return { error: null };
+    } catch (err) {
+      return { error: err instanceof Error ? err : new Error('Failed to send authentication email.') };
+    }
+  }, []);
+
+  const verifyEmailOtp = useCallback(
+    async (email: string, token: string): Promise<AuthActionResult> => {
+      const normalizedEmail = email.trim().toLowerCase();
+      const cleanedToken = token.trim();
+
+      if (!isSupabaseConfigured()) {
+        return { error: new Error(NOT_CONFIGURED_ERROR) };
+      }
+
+      try {
+        setLoading(true);
+        const { data, error } = await supabase.auth.verifyOtp({
+          email: normalizedEmail,
+          token: cleanedToken,
+          type: 'email',
+        });
+
+        if (error) {
+          return { error };
+        }
+
+        if (!data.session || !data.user) {
+          return { error: new Error('Invalid or expired verification code.') };
+        }
+
+        setSession(data.session);
+        setUser(data.user);
+        await loadProfile(data.user);
+
+        return { error: null };
+      } catch (err) {
+        return { error: err instanceof Error ? err : new Error('Code verification failed.') };
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loadProfile]
+  );
+
+  const resendConfirmationEmail = useCallback(async (email: string): Promise<{ error: Error | null }> => {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!isSupabaseConfigured()) {
+      return { error: new Error(NOT_CONFIGURED_ERROR) };
+    }
+
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: normalizedEmail,
+        options: {
+          emailRedirectTo: window.location.origin,
+        },
+      });
+      return { error };
+    } catch (err) {
+      return { error: err instanceof Error ? err : new Error('Failed to resend confirmation email.') };
+    }
+  }, []);
 
   const signInWithOAuth = useCallback(
     async (provider: 'google' | 'github'): Promise<{ error: Error | null }> => {
@@ -321,9 +432,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const consumeTrialAction = useCallback(async () => {
     if (user && profile) {
-      const nextRemaining = Math.max(0, (profile.trial_actions_left ?? 3) - 1);
-      await updateProfile(user.id, { trial_actions_left: nextRemaining });
-      setProfile((prev) => (prev ? { ...prev, trial_actions_left: nextRemaining } : null));
+      const nextRemaining = Math.max(0, (profile.trial_action_left ?? 3) - 1);
+      await updateProfile(user.id, { trial_action_left: nextRemaining });
+      setProfile((prev) => (prev ? { ...prev, trial_action_left: nextRemaining } : null));
       if (nextRemaining === 0 && profile.plan_type === 'free') {
         setTimeout(() => {
           setAuthModalMode('signup');
@@ -343,13 +454,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userName: profile?.full_name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || '',
       userEmail: profile?.email || user?.email || '',
       plan: profile?.plan_type || 'free',
-      trialRemaining: profile?.trial_actions_left ?? 3,
+      trialRemaining: profile?.trial_action_left ?? 3,
       showAuthModal,
       authModalMode,
       openAuthModal,
       closeAuthModal,
       signUpWithEmail,
       signInWithEmail,
+      signInWithEmailOtp,
+      verifyEmailOtp,
+      resendConfirmationEmail,
       signInWithOAuth,
       signOut,
       refreshProfile,
@@ -367,6 +481,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       closeAuthModal,
       signUpWithEmail,
       signInWithEmail,
+      signInWithEmailOtp,
+      verifyEmailOtp,
+      resendConfirmationEmail,
       signInWithOAuth,
       signOut,
       refreshProfile,

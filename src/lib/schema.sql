@@ -14,7 +14,7 @@ create table if not exists public.profiles (
   full_name text,
   avatar_url text,
   plan_type text not null default 'free' check (plan_type in ('free', 'plus', 'pro')),
-  trial_actions_left integer not null default 3 check (trial_actions_left >= 0),
+  trial_action_left integer not null default 3 check (trial_action_left >= 0),
   created_at timestamptz not null default timezone('utc'::text, now()),
   updated_at timestamptz default timezone('utc'::text, now())
 );
@@ -76,7 +76,7 @@ create policy "Users can delete own activities"
 create or replace function public.handle_new_user()
 returns trigger as $$
 begin
-  insert into public.profiles (id, email, full_name, plan_type, trial_actions_left)
+  insert into public.profiles (id, email, full_name, plan_type, trial_action_left)
   values (
     new.id,
     new.email,

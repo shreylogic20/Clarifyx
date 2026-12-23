@@ -70,7 +70,7 @@ export interface Profile {
   full_name?: string | null;
   avatar_url?: string | null;
   plan_type: Plan;
-  trial_actions_left: number; // default: 3
+  trial_action_left: number; // default: 3
   created_at: string;
   updated_at?: string;
 }
